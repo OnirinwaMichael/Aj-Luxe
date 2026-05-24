@@ -1,0 +1,61 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A product (watch or shoe) in the store",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Product name" },
+        "description": { "type": "string", "description": "Detailed description" },
+        "price": { "type": "number", "description": "Price in NGN" },
+        "category": { "type": "string", "enum": ["watches", "shoes"], "description": "Product category" },
+        "imageUrls": { "type": "array", "items": { "type": "string" }, "description": "List of product image base64 or URLs" },
+        "deliveryFee": { "type": "number", "description": "Optional delivery fee in NGN" },
+        "stock": { "type": "number", "description": "Current inventory count" },
+        "isPublished": { "type": "boolean", "description": "Whether the product is visible to customers" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "price", "category", "imageUrls", "isPublished"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "A user with administrative privileges",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email" },
+        "role": { "type": "string", "enum": ["manager", "editor", "staff"], "description": "Administrative role" }
+      },
+      "required": ["email", "role"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Dynamic content for various sections of the site",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrls": { "type": "array", "items": { "type": "string" } },
+        "whatsapp": { "type": "string" },
+        "instagram": { "type": "string" },
+        "tiktok": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "products": {
+      "schema": "Product",
+      "description": "Collection of watches and shoes"
+    },
+    "admins": {
+      "schema": "Admin",
+      "description": "List of authorized administrators"
+    },
+    "siteContent": {
+      "schema": "SiteContent",
+      "description": "Editable sections like hero, about, and contact"
+    }
+  }
+}

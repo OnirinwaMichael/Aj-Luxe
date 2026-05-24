@@ -1,0 +1,128 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==========================================
+    // 0. GLOBAL SAFETY NET
+    // ==========================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==========================================
+    // 3. PRIMITIVE DEFINITIONS
+    // ==========================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      // In this specific app environment, we check for verified emails for high-stakes writes
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || 
+        (request.auth.token.email != null && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))) ||
+        (request.auth.token.email != null && request.auth.token.email.lower() == 'onirinwamichael@gmail.com')
+      );
+    }
+
+    function isManager() {
+      let uidPath = /databases/$(database)/documents/admins/$(request.auth.uid);
+      let emailPath = request.auth.token.email != null ? /databases/$(database)/documents/admins/$(request.auth.token.email.lower()) : null;
+      
+      return isAdmin() && (
+        (exists(uidPath) && get(uidPath).data.role == 'manager') ||
+        (emailPath != null && exists(emailPath) && get(emailPath).data.role == 'manager') ||
+        (request.auth.token.email != null && request.auth.token.email.lower() == 'onirinwamichael@gmail.com')
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ==========================================
+    // 2. VALIDATION BLUEPRINTS
+    // ==========================================
+    
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.price is number && data.price >= 0 &&
+             data.category in ['watches', 'shoes'] &&
+             data.imageUrls is list && data.imageUrls.size() <= 10 &&
+             (data.imageUrls.size() == 0 || data.imageUrls[0] is string) &&
+             data.stock is number && data.stock >= 0 &&
+             data.isPublished is bool;
+    }
+
+    function isValidAdmin(data) {
+      return data.email is string && data.email.size() <= 256 &&
+             data.role in ['manager', 'editor', 'staff'];
+    }
+
+    function isValidSiteContent(data) {
+      return (data.keys().hasAny(['title', 'subtitle', 'content', 'imageUrls', 'whatsapp', 'instagram', 'tiktok'])) &&
+             (!data.keys().hasAny(['title']) || data.title is string) &&
+             (!data.keys().hasAny(['imageUrls']) || data.imageUrls is list) &&
+             (!data.keys().hasAny(['whatsapp']) || data.whatsapp is string) &&
+             (!data.keys().hasAny(['instagram']) || data.instagram is string) &&
+             (!data.keys().hasAny(['tiktok']) || data.tiktok is string);
+    }
+
+    // ==========================================
+    // COLLECTIONS
+    // ==========================================
+
+    // Products Collection
+    match /products/{productId} {
+      allow read: if (existing().isPublished == true) || isAdmin();
+      
+      allow create: if isAdmin() && 
+                      isValidId(productId) && 
+                      isValidProduct(incoming()) &&
+                      incoming().keys().hasAll(['name', 'price', 'category', 'imageUrls', 'isPublished', 'createdAt', 'updatedAt']) &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() && 
+                      isValidProduct(incoming()) &&
+                      incoming().updatedAt == request.time &&
+                      // Prevent modification of creation timestamp
+                      incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin(); // Allow all admins to manage the collection records
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      
+      // Self-provisioning for the designated owner
+      allow write: if isEmailVerified() && (
+        (request.auth.uid == adminId && request.auth.token.email.lower() == 'onirinwamichael@gmail.com') ||
+        isManager()
+      ) && isValidAdmin(incoming());
+    }
+
+    // Site Content Collection
+    match /siteContent/{contentId} {
+      allow read: if true;
+      allow write: if isAdmin() && 
+                      isValidSiteContent(incoming()) &&
+                      incoming().updatedAt == request.time;
+    }
+  }
+}
